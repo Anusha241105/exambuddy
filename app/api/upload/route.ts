@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { extractText, getDocumentProxy } from "unpdf";
-
-export const runtime = "nodejs";
+import { chunkText } from "@/lib/chunk";
+import { docs } from "@/lib/store";
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
 
@@ -23,10 +23,21 @@ export async function POST(req: Request) {
   const pdf = await getDocumentProxy(buffer);
   const { totalPages, text } = await extractText(pdf, { mergePages: true });
 
+  const chunks = chunkText(text);
+  if (chunks.length === 0) {
+    return NextResponse.json(
+      { error: "No text found. This may be a scanned PDF." },
+      { status: 400 }
+    );
+  }
+
+  const docId = crypto.randomUUID();
+  docs.set(docId, { name: file.name, chunks });
+
   return NextResponse.json({
+    docId,
     name: file.name,
     pages: totalPages,
-    characters: text.length,
-    preview: text.slice(0, 500),
+    chunks: chunks.length,
   });
 }
